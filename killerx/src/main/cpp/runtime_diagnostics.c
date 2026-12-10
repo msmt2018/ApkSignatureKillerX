@@ -52,12 +52,12 @@ Java_com_killerx_RuntimeDiagnostics_nativeGetNativeRuntimeInfo(
     char json[512];
     const int written = snprintf(
         json, sizeof(json),
-        "{\\"schemaVersion\\":1,\\"status\\":\\"%s\\","
-        "\\"pid\\":%ld,\\"uid\\":%ld,\\"pointerBits\\":%u,"
-        "\\"pageSizeBytes\\":%ld,\\"pageSizeAvailable\\":%s,"
-        "\\"pageSizeErrno\\":%d,\\"pageSizeErrnoKnown\\":%s,"
-        "\\"compileAbi\\":\\"%s\\",\\"unameAvailable\\":%s,"
-        "\\"unameErrno\\":%d}",
+        "{\"schemaVersion\":1,\"status\":\"%s\","
+        "\"pid\":%ld,\"uid\":%ld,\"pointerBits\":%u,"
+        "\"pageSizeBytes\":%ld,\"pageSizeAvailable\":%s,"
+        "\"pageSizeErrno\":%d,\"pageSizeErrnoKnown\":%s,"
+        "\"compileAbi\":\"%s\",\"unameAvailable\":%s,"
+        "\"unameErrno\":%d}",
         (uname_result == 0 && page_size > 0) ? "ok" : "partial",
         (long) getpid(),
         (long) getuid(),
@@ -72,7 +72,11 @@ Java_com_killerx_RuntimeDiagnostics_nativeGetNativeRuntimeInfo(
     );
 
     if (written < 0 || (size_t) written >= sizeof(json)) {
-        return (*env)->NewStringUTF(env, "{\\"schemaVersion\\":1,\\"status\\":\\"error\\",\\"errorCode\\":\\"native_json_overflow\\"}");
+        return (*env)->NewStringUTF(
+            env,
+            "{\"schemaVersion\":1,\"status\":\"error\","
+            "\"errorCode\":\"native_json_overflow\"}"
+        );
     }
     return (*env)->NewStringUTF(env, json);
 }
