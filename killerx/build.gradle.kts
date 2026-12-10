@@ -3,6 +3,13 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The CI diagnostics lane deliberately excludes the legacy process-wide hook
+// target. Normal builds retain the existing target set unless this property
+// is explicitly enabled.
+val diagnosticsOnly = providers.gradleProperty("kxDiagnosticsOnly")
+    .map(String::toBoolean)
+    .getOrElse(false)
+
 android {
     namespace = "com.killerx"
     compileSdk = 34
@@ -14,6 +21,10 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags += ""
+                if (diagnosticsOnly) {
+                    arguments += "-DKX_BUILD_LEGACY_HOOKS=OFF"
+                    targets += "kxdiagnostics"
+                }
             }
         }
         ndk {
@@ -27,7 +38,6 @@ android {
         }
     }
 
-    // ByteHook ships its native headers/libs through a prefab package.
     buildFeatures {
         prefab = true
     }
@@ -45,8 +55,6 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 
-    // Hidden API access on API 28+ (LSPosed).
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
-    // Modern, maintained PLT/GOT hook engine (ByteDance). Replaces the old iqiyi xHook.
     implementation("com.bytedance:bytehook:1.1.1")
 }
