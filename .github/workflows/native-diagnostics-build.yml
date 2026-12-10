@@ -44,7 +44,7 @@ jobs:
       - name: Compile isolated diagnostics library and instrumentation test APK
         run: |
           chmod +x ./gradlew
-          ./gradlew -PkxDiagnosticsOnly=true :killerx:assembleDebug :killerx:assembleDebugAndroidTest --stacktrace
+          ./gradlew -PkxDiagnosticsOnly=true :killerx:assembleDebug :killerx:assembleDebugAndroidTest :app:compileDebugKotlin --stacktrace
 
       - name: Audit native ELF LOAD alignment and stage evidence
         shell: bash
