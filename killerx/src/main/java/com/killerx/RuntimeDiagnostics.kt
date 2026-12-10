@@ -26,7 +26,6 @@ object RuntimeDiagnostics {
         runCatching { System.loadLibrary("kxdiagnostics") }.isSuccess
     }
 
-    @JvmStatic
     private external fun nativeGetNativeRuntimeInfo(): String
 
     data class NativeMapping(
