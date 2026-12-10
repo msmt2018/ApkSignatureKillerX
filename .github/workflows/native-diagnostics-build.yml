@@ -72,12 +72,21 @@ jobs:
             mkdir -p "killerx/build/diagnostics-artifacts/native/$abi"
             cp "$lib" "killerx/build/diagnostics-artifacts/native/$abi/libkxdiagnostics.so"
           done
-          if [[ -d killerx/build/outputs ]]; then
-            while IFS= read -r artifact; do
-              cp --parents "$artifact" killerx/build/diagnostics-artifacts/
-            done < <(find killerx/build/outputs -type f \( -name '*.aar' -o -name '*.apk' \))
+          mkdir -p killerx/build/diagnostics-artifacts/apk
+          mapfile -t test_apks < <(find killerx/build/outputs/apk/androidTest -type f -name '*.apk' 2>/dev/null | sort)
+          if [[ "${#test_apks[@]}" -eq 0 ]]; then
+            echo "No Native Diagnostics instrumentation APK was produced" >&2
+            exit 1
           fi
+          for apk in "${test_apks[@]}"; do
+            cp "$apk" killerx/build/diagnostics-artifacts/apk/
+          done
+          (
+            cd killerx/build/diagnostics-artifacts/apk
+            sha256sum ./*.apk > SHA256SUMS.txt
+          )
           printf 'ELF LOAD alignment audit: passed (minimum 16 KB)\n' > killerx/build/diagnostics-artifacts/ELF-AUDIT.txt
+          printf 'APK artifact scope: isolated Native Diagnostics instrumentation tests only\n' > killerx/build/diagnostics-artifacts/APK-SCOPE.txt
           find killerx/build/diagnostics-artifacts -type f -print | sort
 
       - name: Execute JNI instrumentation test on Android emulator
