@@ -16,7 +16,7 @@ add_library(killerx SHARED
 # Safe diagnostics are isolated from libkillerx because its legacy constructor
 # performs process-wide initialization when loaded.
 add_library(kxdiagnostics SHARED
-        runtime_diagnostics.c)
+        kxdiagnostics.c)
 
 find_library(log-lib log)
 
