@@ -61,13 +61,18 @@ object SigningEvidenceCollector {
             SigningEvidence(
                 packageName = packageName,
                 apiLevel = Build.VERSION.SDK_INT,
-                schemeVersion = signingInfo.schemeVersion,
+                // Android SigningInfo does not expose the APK signing-scheme version.
+                // Keep this null rather than inferring v1/v2/v3 from signer metadata.
+                schemeVersion = null,
                 hasMultipleSigners = signingInfo.hasMultipleSigners(),
                 currentSignerSha256 = current,
                 signingHistorySha256 = history,
                 status = if (complete) SigningEvidence.Status.OBSERVED
                     else SigningEvidence.Status.PARTIAL,
-                limitation = if (complete) null else "One or more signer fields were unavailable"
+                limitation = when {
+                    !complete -> "One or more signer fields were unavailable"
+                    else -> "SigningInfo does not expose the APK signing-scheme version"
+                }
             )
         } catch (t: PackageManager.NameNotFoundException) {
             empty(packageName, SigningEvidence.Status.FAILED, "Package not found")
