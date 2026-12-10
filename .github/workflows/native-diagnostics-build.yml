@@ -6,6 +6,9 @@ on:
       - main
     paths:
       - "killerx/**"
+      - "app/src/main/java/com/killerx/demo/diagnostics/**"
+      - "app/src/test/**"
+      - "app/build.gradle.kts"
       - ".github/workflows/native-diagnostics-build.yml"
   push:
     branches:
