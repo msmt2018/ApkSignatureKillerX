@@ -34,6 +34,21 @@ object RuntimeDiagnostics {
         val count: Int,
     )
 
+    /** Parsed, versioned contract returned by the isolated JNI library. */
+    data class NativeRuntimeInfo(
+        val schemaVersion: Int,
+        val status: String,
+        val pid: Long,
+        val uid: Long,
+        val pointerBits: Int,
+        val pageSizeBytes: Long?,
+        val pageSizeErrno: Int,
+        val pageSizeErrnoKnown: Boolean,
+        val compileAbi: String,
+        val unameAvailable: Boolean,
+        val unameErrno: Int,
+    )
+
     data class Snapshot(
         val pid: Int,
         val uid: Int,
@@ -46,6 +61,7 @@ object RuntimeDiagnostics {
         val residentSetKb: Long?,
         val nativeLibraryDir: String?,
         val nativeRuntimeInfo: String?,
+        val nativeRuntime: NativeRuntimeInfo?,
         val mapsLinesRead: Int,
         val mapsTruncated: Boolean,
         val nativeMappings: List<NativeMapping>,
@@ -66,6 +82,21 @@ object RuntimeDiagnostics {
             val errorObject = JSONObject()
             errors.forEach { (key, value) -> errorObject.put(key, value) }
 
+            val nativeRuntimeObject = nativeRuntime?.let { info ->
+                JSONObject()
+                    .put("schemaVersion", info.schemaVersion)
+                    .put("status", info.status)
+                    .put("pid", info.pid)
+                    .put("uid", info.uid)
+                    .put("pointerBits", info.pointerBits)
+                    .put("pageSizeBytes", info.pageSizeBytes ?: JSONObject.NULL)
+                    .put("pageSizeErrno", info.pageSizeErrno)
+                    .put("pageSizeErrnoKnown", info.pageSizeErrnoKnown)
+                    .put("compileAbi", info.compileAbi)
+                    .put("unameAvailable", info.unameAvailable)
+                    .put("unameErrno", info.unameErrno)
+            }
+
             return JSONObject()
                 .put("pid", pid)
                 .put("uid", uid)
@@ -78,6 +109,7 @@ object RuntimeDiagnostics {
                 .put("residentSetKb", residentSetKb ?: JSONObject.NULL)
                 .put("nativeLibraryDir", nativeLibraryDir ?: JSONObject.NULL)
                 .put("nativeRuntimeInfo", nativeRuntimeInfo ?: JSONObject.NULL)
+                .put("nativeRuntime", nativeRuntimeObject ?: JSONObject.NULL)
                 .put("mapsLinesRead", mapsLinesRead)
                 .put("mapsTruncated", mapsTruncated)
                 .put("nativeMappings", mappings)
@@ -110,6 +142,11 @@ object RuntimeDiagnostics {
             check(nativeLibraryAvailable) { "kxdiagnostics library is unavailable" }
             nativeGetNativeRuntimeInfo()
         }
+        val nativeRuntime = nativeRuntimeInfo?.let { raw ->
+            captureValue("nativeRuntimeContract", errors) {
+                parseNativeRuntimeInfo(raw)
+            }
+        }
         val (mappings, mapsLinesRead, mapsTruncated) = captureMappings(errors)
 
         return Snapshot(
@@ -124,10 +161,36 @@ object RuntimeDiagnostics {
             residentSetKb = residentSetKb,
             nativeLibraryDir = app.applicationInfo.nativeLibraryDir,
             nativeRuntimeInfo = nativeRuntimeInfo,
+            nativeRuntime = nativeRuntime,
             mapsLinesRead = mapsLinesRead,
             mapsTruncated = mapsTruncated,
             nativeMappings = mappings,
             errors = errors.toMap(),
+        )
+    }
+
+    private fun parseNativeRuntimeInfo(raw: String): NativeRuntimeInfo {
+        val json = JSONObject(raw)
+        val schemaVersion = json.getInt("schemaVersion")
+        require(schemaVersion == 1) { "Unsupported native diagnostics schema: $schemaVersion" }
+
+        val pageSizeAvailable = json.getBoolean("pageSizeAvailable")
+        return NativeRuntimeInfo(
+            schemaVersion = schemaVersion,
+            status = json.getString("status").also {
+                require(it == "ok" || it == "partial" || it == "error") {
+                    "Invalid native diagnostics status: $it"
+                }
+            },
+            pid = json.getLong("pid"),
+            uid = json.getLong("uid"),
+            pointerBits = json.getInt("pointerBits"),
+            pageSizeBytes = if (pageSizeAvailable) json.getLong("pageSizeBytes") else null,
+            pageSizeErrno = json.getInt("pageSizeErrno"),
+            pageSizeErrnoKnown = json.getBoolean("pageSizeErrnoKnown"),
+            compileAbi = json.getString("compileAbi"),
+            unameAvailable = json.getBoolean("unameAvailable"),
+            unameErrno = json.getInt("unameErrno"),
         )
     }
 
