@@ -10,6 +10,7 @@ android {
 
     defaultConfig {
         minSdk = 21
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
                 cppFlags += ""
@@ -41,6 +42,9 @@ android {
 }
 
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+
     // Hidden API access on API 28+ (LSPosed).
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
     // Modern, maintained PLT/GOT hook engine (ByteDance). Replaces the old iqiyi xHook.
