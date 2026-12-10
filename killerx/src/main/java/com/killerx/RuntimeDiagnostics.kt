@@ -21,6 +21,14 @@ object RuntimeDiagnostics {
 
     private const val MAX_MAP_LINES = 4096
 
+    // Deliberately load the isolated diagnostics library, never libkillerx.
+    private val nativeLibraryAvailable: Boolean by lazy {
+        runCatching { System.loadLibrary("kxdiagnostics") }.isSuccess
+    }
+
+    @JvmStatic
+    private external fun nativeGetNativeRuntimeInfo(): String
+
     data class NativeMapping(
         val library: String,
         val permissions: String,
@@ -38,6 +46,7 @@ object RuntimeDiagnostics {
         val threadCount: Int?,
         val residentSetKb: Long?,
         val nativeLibraryDir: String?,
+        val nativeRuntimeInfo: String?,
         val mapsLinesRead: Int,
         val mapsTruncated: Boolean,
         val nativeMappings: List<NativeMapping>,
@@ -69,6 +78,7 @@ object RuntimeDiagnostics {
                 .put("threadCount", threadCount ?: JSONObject.NULL)
                 .put("residentSetKb", residentSetKb ?: JSONObject.NULL)
                 .put("nativeLibraryDir", nativeLibraryDir ?: JSONObject.NULL)
+                .put("nativeRuntimeInfo", nativeRuntimeInfo ?: JSONObject.NULL)
                 .put("mapsLinesRead", mapsLinesRead)
                 .put("mapsTruncated", mapsTruncated)
                 .put("nativeMappings", mappings)
@@ -97,6 +107,10 @@ object RuntimeDiagnostics {
             readStatusValue("VmRSS")
                 ?: error("VmRSS is absent from /proc/self/status")
         }
+        val nativeRuntimeInfo = captureValue("nativeRuntimeInfo", errors) {
+            check(nativeLibraryAvailable) { "kxdiagnostics library is unavailable" }
+            nativeGetNativeRuntimeInfo()
+        }
         val (mappings, mapsLinesRead, mapsTruncated) = captureMappings(errors)
 
         return Snapshot(
@@ -110,6 +124,7 @@ object RuntimeDiagnostics {
             threadCount = threadCount,
             residentSetKb = residentSetKb,
             nativeLibraryDir = app.applicationInfo.nativeLibraryDir,
+            nativeRuntimeInfo = nativeRuntimeInfo,
             mapsLinesRead = mapsLinesRead,
             mapsTruncated = mapsTruncated,
             nativeMappings = mappings,
