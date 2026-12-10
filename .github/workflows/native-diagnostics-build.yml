@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    name: Build isolated JNI diagnostics and instrumentation APK
+    name: Build and audit isolated JNI diagnostics
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -45,3 +45,42 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew -PkxDiagnosticsOnly=true :killerx:assembleDebug :killerx:assembleDebugAndroidTest --stacktrace
+
+      - name: Audit native ELF LOAD alignment and stage evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK_READelf="$ANDROID_SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          test -x "$NDK_READelf"
+          mkdir -p killerx/build/diagnostics-artifacts
+          mapfile -t libs < <(find killerx/build -type f -name 'libkxdiagnostics.so' ! -path '*/diagnostics-artifacts/*' | sort)
+          test "${#libs[@]}" -gt 0
+          for lib in "${libs[@]}"; do
+            echo "=== $lib ==="
+            "$NDK_READelf" -h "$lib"
+            "$NDK_READelf" -lW "$lib" | tee /tmp/kx-elf-program-headers.txt
+            mapfile -t aligns < <(awk '$1 == "LOAD" { print $NF }' /tmp/kx-elf-program-headers.txt)
+            test "${#aligns[@]}" -gt 0
+            for align in "${aligns[@]}"; do
+              value=$((align))
+              if (( value < 16384 )); then
+                echo "LOAD alignment below 16 KB: $align ($lib)" >&2
+                exit 1
+              fi
+            done
+            abi=$(basename "$(dirname "$lib")")
+            mkdir -p "killerx/build/diagnostics-artifacts/native/$abi"
+            cp "$lib" "killerx/build/diagnostics-artifacts/native/$abi/libkxdiagnostics.so"
+          done
+          find killerx/build/outputs -type f \\( -name '*.aar' -o -name '*.apk' \\) -exec cp --parents {} killerx/build/diagnostics-artifacts/ \\; 2>/dev/null || true
+          printf 'ELF LOAD alignment audit: passed (minimum 16 KB)\n' > killerx/build/diagnostics-artifacts/ELF-AUDIT.txt
+          find killerx/build/diagnostics-artifacts -type f -print | sort
+
+      - name: Upload diagnostics build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: killerx/build/diagnostics-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
