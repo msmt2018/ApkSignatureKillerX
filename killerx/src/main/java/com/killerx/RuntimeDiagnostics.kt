@@ -61,11 +61,12 @@ object RuntimeDiagnostics {
         val residentSetKb: Long?,
         val nativeLibraryDir: String?,
         val nativeRuntimeInfo: String?,
-        val nativeRuntime: NativeRuntimeInfo?,
         val mapsLinesRead: Int,
         val mapsTruncated: Boolean,
         val nativeMappings: List<NativeMapping>,
         val errors: Map<String, String>,
+        // Appended with a default to preserve existing Snapshot constructor calls.
+        val nativeRuntime: NativeRuntimeInfo? = null,
     ) {
         /** Stable, machine-readable representation suitable for bug reports. */
         fun toJson(): String {
