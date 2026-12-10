@@ -14,8 +14,8 @@
 
 JNIEXPORT jstring JNICALL
 Java_com_killerx_RuntimeDiagnostics_nativeGetNativeRuntimeInfo(
-        JNIEnv *env, jclass clazz) {
-    (void) clazz;
+        JNIEnv *env, jobject instance) {
+    (void) instance;
 
     struct utsname system_info;
     int uname_result = uname(&system_info);
