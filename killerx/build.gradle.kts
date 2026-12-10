@@ -4,8 +4,8 @@ plugins {
 }
 
 // The CI diagnostics lane deliberately excludes the legacy process-wide hook
-// target. Normal builds retain the existing target set unless this property
-// is explicitly enabled.
+// target and its Prefab dependency. Normal builds retain the existing target
+// set unless this property is explicitly enabled.
 val diagnosticsOnly = providers.gradleProperty("kxDiagnosticsOnly")
     .map(String::toBoolean)
     .getOrElse(false)
@@ -43,7 +43,10 @@ android {
     }
 
     buildFeatures {
-        prefab = true
+        // ByteHook's Prefab package is needed only by the legacy hook target.
+        // Disabling Prefab in diagnostics-only mode prevents Gradle from
+        // resolving unsupported x86_64 hook artifacts during CMake configure.
+        prefab = !diagnosticsOnly
     }
 
     compileOptions {
@@ -60,5 +63,7 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
-    implementation("com.bytedance:bytehook:1.1.1")
+    if (!diagnosticsOnly) {
+        implementation("com.bytedance:bytehook:1.1.1")
+    }
 }
