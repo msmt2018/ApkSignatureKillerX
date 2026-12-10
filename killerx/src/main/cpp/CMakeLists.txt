@@ -13,10 +13,9 @@ add_library(killerx SHARED
         seccomp_trap.c
         svc_killer.c)
 
-# Safe diagnostics are isolated from libkillerx because its legacy constructor
-# performs process-wide initialization when loaded.
+# Isolated diagnostic JNI library; do not load libkillerx for diagnostics.
 add_library(kxdiagnostics SHARED
-        kxdiagnostics.c)
+        runtime_diagnostics.c)
 
 find_library(log-lib log)
 
