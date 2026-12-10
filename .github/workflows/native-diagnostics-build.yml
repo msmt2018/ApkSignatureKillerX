@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    name: Build JNI diagnostics and instrumentation APK
+    name: Build isolated JNI diagnostics and instrumentation APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -41,7 +41,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Compile library and instrumentation test APK
+      - name: Compile isolated diagnostics library and instrumentation test APK
         run: |
           chmod +x ./gradlew
-          ./gradlew :killerx:assembleDebug :killerx:assembleDebugAndroidTest --stacktrace
+          ./gradlew -PkxDiagnosticsOnly=true :killerx:assembleDebug :killerx:assembleDebugAndroidTest --stacktrace
