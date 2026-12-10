@@ -145,7 +145,15 @@ object RuntimeDiagnostics {
         }
         val nativeRuntime = nativeRuntimeInfo?.let { raw ->
             captureValue("nativeRuntimeContract", errors) {
-                parseNativeRuntimeInfo(raw)
+                val info = parseNativeRuntimeInfo(raw)
+                validateNativeRuntimeInfo(
+                    info = info,
+                    expectedPid = Process.myPid().toLong(),
+                    expectedUid = Process.myUid().toLong(),
+                    expectedPageSize = pageSize,
+                    supportedAbis = Build.SUPPORTED_ABIS.toSet(),
+                )
+                info
             }
         }
         val (mappings, mapsLinesRead, mapsTruncated) = captureMappings(errors)
@@ -197,6 +205,47 @@ object RuntimeDiagnostics {
             unameAvailable = json.getBoolean("unameAvailable"),
             unameErrno = json.getInt("unameErrno"),
         )
+    }
+
+    private fun validateNativeRuntimeInfo(
+        info: NativeRuntimeInfo,
+        expectedPid: Long,
+        expectedUid: Long,
+        expectedPageSize: Long?,
+        supportedAbis: Set<String>,
+    ) {
+        require(info.pid == expectedPid) {
+            "Native PID ${info.pid} does not match Android PID $expectedPid"
+        }
+        require(info.uid == expectedUid) {
+            "Native UID ${info.uid} does not match Android UID $expectedUid"
+        }
+        require(info.pointerBits == 32 || info.pointerBits == 64) {
+            "Unsupported native pointer width: ${info.pointerBits}"
+        }
+
+        val abiPointerBits = when (info.compileAbi) {
+            "arm64-v8a", "x86_64" -> 64
+            "armeabi-v7a", "x86" -> 32
+            else -> error("Unsupported native compile ABI: ${info.compileAbi}")
+        }
+        require(info.pointerBits == abiPointerBits) {
+            "Native pointer width ${info.pointerBits} conflicts with ABI ${info.compileAbi}"
+        }
+        require(info.compileAbi in supportedAbis) {
+            "Native ABI ${info.compileAbi} is not in Build.SUPPORTED_ABIS"
+        }
+
+        info.pageSizeBytes?.let { nativePageSize ->
+            require(nativePageSize > 0L && (nativePageSize and (nativePageSize - 1L)) == 0L) {
+                "Invalid native page size: $nativePageSize"
+            }
+            expectedPageSize?.let { androidPageSize ->
+                require(nativePageSize == androidPageSize) {
+                    "Native page size $nativePageSize does not match Android page size $androidPageSize"
+                }
+            }
+        }
     }
 
     private inline fun <T> captureValue(
