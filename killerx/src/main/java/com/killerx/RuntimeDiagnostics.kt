@@ -192,7 +192,7 @@ object RuntimeDiagnostics {
         }
 
         val pageSizeAvailable = json.getBoolean("pageSizeAvailable")
-        return NativeRuntimeInfo(
+        val info = NativeRuntimeInfo(
             schemaVersion = schemaVersion,
             status = status,
             pid = json.getLong("pid"),
@@ -205,6 +205,19 @@ object RuntimeDiagnostics {
             unameAvailable = json.getBoolean("unameAvailable"),
             unameErrno = json.getInt("unameErrno"),
         )
+
+        require(info.pid > 0L && info.uid >= 0L) { "Invalid native process identity" }
+        require(info.pageSizeErrno >= 0 && info.unameErrno >= 0) { "Invalid native errno value" }
+        require(info.pageSizeErrnoKnown == (pageSizeAvailable || info.pageSizeErrno != 0)) {
+            "Inconsistent page-size errno-known flag"
+        }
+        require((status == "ok") == (info.unameAvailable && pageSizeAvailable)) {
+            "Native status does not match the availability fields"
+        }
+        require(info.unameAvailable || info.unameErrno != 0) {
+            "uname failed without a reported errno"
+        }
+        return info
     }
 
     private fun validateNativeRuntimeInfo(
