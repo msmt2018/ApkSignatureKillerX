@@ -235,3 +235,32 @@ A successful diagnostics-only build must never be reported as proof that legacy 
 ## 8. Review limitations
 
 This review is based on the source files and documentation available in the repository at the reviewed refs. It does not claim that every device, Android release, third-party RASP product, OEM package manager, or network stack was dynamically tested. The legacy native interception target was not part of the isolated diagnostics-only CI lane. No universal “can defeat all detection” or “cannot be detected” claim is technically supportable.
+
+
+## 9. Community research supplement (2026-12-10)
+
+Public Chinese-language reverse-engineering discussions were reviewed as additional field evidence. These posts are useful as adversarial test-design inputs, not as proof that any technique is universal or reliable. Operational bypass instructions are intentionally not reproduced here.
+
+Reviewed discussions:
+
+- 看雪, **写一个简单的签名检测** (2025-08-26): describes a defensive detector that compares PackageManager signer metadata, certificate fingerprints/public keys, APK archive structure, selected runtime file evidence, and package identity. The useful project takeaway is that a signature check should be evaluated across independent evidence sources rather than as one string comparison. https://bbs.kanxue.com/thread-288235.htm
+- 看雪, **Android风险环境检测 —— 签名校验** (2026): discusses Java-level package metadata, IPC/Parcelable observations, native-side checks, APK file identity, and runtime environment signals. This supports adding coverage labels for Java, IPC, file-descriptor metadata, and native observations; it does not establish that any single signal is authoritative. https://bbs.kanxue.com/thread-291252.htm
+- 看雪, **libmsaoaidsec.so 检测体系分析** (2026): describes a commercial protection library's multi-stage runtime and APK-path/signature checks. The useful takeaway is that checks may be distributed across startup and background work, so a one-time UI probe cannot establish complete runtime coverage. https://bbs.kanxue.com/thread-291377.htm
+- 看雪, **某论坛类软件的 Frida 检测分析** (2026): discusses multiple runtime-environment signals and process behavior. It is evidence that RASP assessments need to record the detector family and observation point, not just a single pass/fail flag. https://bbs.kanxue.com/thread-292796.htm
+- 看雪, **某对 AI 登录 sign 分析** (2026): illustrates that application request-signing logic may reside in native code and may be separate from APK certificate identity. The project should keep APK signer evidence, request-signing behavior, and server authorization as separate categories. https://bbs.kanxue.com/thread-293318.htm
+
+### Added test dimensions
+
+| Dimension | Evidence to collect | Interpretation limit |
+|---|---|---|
+| Package metadata | API level, SigningInfo scheme, current signer fingerprints, signer history, multiple-signer state | App-process observations are not an independent trust root |
+| IPC / Parcelable | Whether package metadata was obtained locally or through a Binder/IPC path; result consistency in an owned test app | Do not infer platform-wide coverage from one call path |
+| APK and file identity | Canonical path, file size, inode/device metadata where available, APK SHA-256, ZIP consistency | File identity alone does not prove signing validity |
+| Native observation | Loaded module inventory, ELF build IDs, ABI, mapping permissions, capture errors | Maps and module lists are environment-dependent and can be incomplete |
+| RASP timing | Startup, delayed/background, activity transition, and sensitive-action checkpoints | A single launch-time sample is insufficient |
+| Request signing | Algorithm/provider metadata and server-computed request digest in an owned endpoint | Request signatures are not APK signing certificates |
+| Server decision | Decoded integrity verdict, request binding, challenge freshness, replay outcome, policy decision | Client-reported status must never override the server decision |
+
+### Source reliability note
+
+Community posts are practitioner reports and may contain incomplete context, version-specific observations, or unverified claims. They are treated as hypothesis generators. Each derived test must be independently implemented in a controlled app and recorded with Android API level, ABI, build fingerprint, test fixture, expected result, observed result, and reproducibility status.
