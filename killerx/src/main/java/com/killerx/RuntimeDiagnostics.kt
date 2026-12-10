@@ -175,14 +175,18 @@ object RuntimeDiagnostics {
         val schemaVersion = json.getInt("schemaVersion")
         require(schemaVersion == 1) { "Unsupported native diagnostics schema: $schemaVersion" }
 
+        val status = json.getString("status")
+        require(status == "ok" || status == "partial" || status == "error") {
+            "Invalid native diagnostics status: $status"
+        }
+        if (status == "error") {
+            error(json.optString("errorCode", "native_diagnostics_error"))
+        }
+
         val pageSizeAvailable = json.getBoolean("pageSizeAvailable")
         return NativeRuntimeInfo(
             schemaVersion = schemaVersion,
-            status = json.getString("status").also {
-                require(it == "ok" || it == "partial" || it == "error") {
-                    "Invalid native diagnostics status: $it"
-                }
-            },
+            status = status,
             pid = json.getLong("pid"),
             uid = json.getLong("uid"),
             pointerBits = json.getInt("pointerBits"),
