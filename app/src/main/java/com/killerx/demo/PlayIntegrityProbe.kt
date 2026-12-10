@@ -29,7 +29,12 @@ object PlayIntegrityProbe {
     var lastResult: String? = null
         private set
 
-    fun request(context: Context, cloudProjectNumber: Long, onResult: (String) -> Unit) {
+    fun request(
+        context: Context,
+        cloudProjectNumber: Long,
+        onToken: ((String) -> Unit)? = null,
+        onResult: (String) -> Unit,
+    ) {
         val done: (String) -> Unit = { r -> lastResult = r; onResult(r) }
         // Play Integrity requires a nonce of at least 16 bytes of entropy.
         val raw = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
@@ -44,16 +49,21 @@ object PlayIntegrityProbe {
             manager.requestIntegrityToken(builder.build())
                 .addOnSuccessListener { resp ->
                     val token = resp.token()
-                    // Emit the whole token in chunks (logcat truncates long lines)
-                    // so it can be reassembled and decoded server-side.
-                    val chunk = 2000
-                    val n = (token.length + chunk - 1) / chunk
-                    Log.i(TAG, "TOKEN len=${token.length} chunks=$n")
-                    for (i in 0 until n) {
-                        val part = token.substring(i * chunk, minOf((i + 1) * chunk, token.length))
-                        Log.i(TAG, "TOKENCHUNK $i $part")
+                    // Integrity tokens are bearer-like signed evidence. Never emit
+                    // the token or its fragments to Logcat, crash reports, or CI.
+                    val handoff = onToken
+                    if (handoff == null) {
+                        done("token acquired; server verification not configured")
+                    } else {
+                        runCatching { handoff(token) }
+                            .onSuccess {
+                                done("token handed to backend transport; server verdict pending")
+                            }
+                            .onFailure { error ->
+                                Log.w(TAG, "token handoff failed: ${short(error.message)}")
+                                done("token acquired but backend handoff failed")
+                            }
                     }
-                    done("got token (${token.length} chars) — decode server-side")
                 }
                 .addOnFailureListener { e ->
                     Log.i(TAG, "FAIL ${e.message}")

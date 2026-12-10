@@ -1,0 +1,113 @@
+name: Native Diagnostics Build
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "killerx/**"
+      - "app/src/main/java/com/killerx/demo/diagnostics/**"
+      - "app/src/test/**"
+      - "app/build.gradle.kts"
+      - ".github/workflows/native-diagnostics-build.yml"
+  push:
+    branches:
+      - feat/native-diagnostics-error-contract
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, execute and audit isolated JNI diagnostics
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install pinned NDK and CMake
+        run: |
+          sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Compile isolated diagnostics library and instrumentation test APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew -PkxDiagnosticsOnly=true :killerx:assembleDebug :killerx:assembleDebugAndroidTest :app:compileDebugKotlin --stacktrace
+
+      - name: Audit native ELF LOAD alignment and stage evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK_READelf="$ANDROID_SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          test -x "$NDK_READelf"
+          mkdir -p killerx/build/diagnostics-artifacts
+          mapfile -t libs < <(find killerx/build -type f -name 'libkxdiagnostics.so' ! -path '*/diagnostics-artifacts/*' | sort)
+          test "${#libs[@]}" -gt 0
+          for lib in "${libs[@]}"; do
+            echo "=== $lib ==="
+            "$NDK_READelf" -h "$lib"
+            "$NDK_READelf" -lW "$lib" | tee /tmp/kx-elf-program-headers.txt
+            mapfile -t aligns < <(awk '$1 == "LOAD" { print $NF }' /tmp/kx-elf-program-headers.txt)
+            test "${#aligns[@]}" -gt 0
+            for align in "${aligns[@]}"; do
+              value=$((align))
+              if (( value < 16384 )); then
+                echo "LOAD alignment below 16 KB: $align ($lib)" >&2
+                exit 1
+              fi
+            done
+            abi=$(basename "$(dirname "$lib")")
+            mkdir -p "killerx/build/diagnostics-artifacts/native/$abi"
+            cp "$lib" "killerx/build/diagnostics-artifacts/native/$abi/libkxdiagnostics.so"
+          done
+          mkdir -p killerx/build/diagnostics-artifacts/apk
+          mapfile -t test_apks < <(find killerx/build/outputs/apk/androidTest -type f -name '*.apk' 2>/dev/null | sort)
+          if [[ "${#test_apks[@]}" -eq 0 ]]; then
+            echo "No Native Diagnostics instrumentation APK was produced" >&2
+            exit 1
+          fi
+          for apk in "${test_apks[@]}"; do
+            cp "$apk" killerx/build/diagnostics-artifacts/apk/
+          done
+          (
+            cd killerx/build/diagnostics-artifacts/apk
+            sha256sum ./*.apk > SHA256SUMS.txt
+          )
+          printf 'ELF LOAD alignment audit: passed (minimum 16 KB)\n' > killerx/build/diagnostics-artifacts/ELF-AUDIT.txt
+          printf 'APK artifact scope: isolated Native Diagnostics instrumentation tests only\n' > killerx/build/diagnostics-artifacts/APK-SCOPE.txt
+          find killerx/build/diagnostics-artifacts -type f -print | sort
+
+      - name: Execute JNI instrumentation test on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          # Hosted Ubuntu runners do not expose /dev/kvm. ARM64 guests use software emulation.
+          arch: arm64-v8a
+          disable-animations: true
+          disable-linux-hw-accel: false
+          script: ./gradlew -PkxDiagnosticsOnly=true :killerx:connectedDebugAndroidTest --stacktrace
+
+      - name: Upload diagnostics build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: killerx/build/diagnostics-artifacts/
+          if-no-files-found: error
+          retention-days: 14

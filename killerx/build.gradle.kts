@@ -3,6 +3,13 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The CI diagnostics lane deliberately excludes the legacy process-wide hook
+// target and its Prefab dependency. Normal builds retain the existing target
+// set unless this property is explicitly enabled.
+val diagnosticsOnly = providers.gradleProperty("kxDiagnosticsOnly")
+    .map(String::toBoolean)
+    .getOrElse(false)
+
 android {
     namespace = "com.killerx"
     compileSdk = 34
@@ -10,13 +17,22 @@ android {
 
     defaultConfig {
         minSdk = 21
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
                 cppFlags += ""
+                if (diagnosticsOnly) {
+                    arguments += "-DKX_BUILD_LEGACY_HOOKS=OFF"
+                    targets += "kxdiagnostics"
+                }
             }
         }
         ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            abiFilters += if (diagnosticsOnly) {
+                listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+            } else {
+                listOf("armeabi-v7a", "arm64-v8a")
+            }
         }
     }
 
@@ -26,9 +42,11 @@ android {
         }
     }
 
-    // ByteHook ships its native headers/libs through a prefab package.
     buildFeatures {
-        prefab = true
+        // ByteHook's Prefab package is needed only by the legacy hook target.
+        // Disabling Prefab in diagnostics-only mode prevents Gradle from
+        // resolving unsupported x86_64 hook artifacts during CMake configure.
+        prefab = !diagnosticsOnly
     }
 
     compileOptions {
@@ -41,8 +59,11 @@ android {
 }
 
 dependencies {
-    // Hidden API access on API 28+ (LSPosed).
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
-    // Modern, maintained PLT/GOT hook engine (ByteDance). Replaces the old iqiyi xHook.
-    implementation("com.bytedance:bytehook:1.1.1")
+    if (!diagnosticsOnly) {
+        implementation("com.bytedance:bytehook:1.1.1")
+    }
 }

@@ -158,7 +158,7 @@ class MainActivity : Activity() {
 
     private fun appendIntegrity(sb: SpannableStringBuilder, result: String) {
         sb.append("  ").append(result).append("\n")
-        sb.append("  (server-checked, in-app killer cannot forge)")
+        sb.append("  (client token request only; no server verdict until backend validation)")
     }
 
     private fun row(sb: SpannableStringBuilder, label: String, got: String, expected: String) {
